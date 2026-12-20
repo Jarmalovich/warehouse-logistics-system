@@ -1,0 +1,32 @@
+from rest_framework import serializers, viewsets
+from rest_framework.permissions import AllowAny
+
+from .models import StorageCell, StorageZone, Warehouse
+
+
+class StorageCellSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StorageCell
+        fields = ("id", "code")
+
+
+class StorageZoneSerializer(serializers.ModelSerializer):
+    cells = StorageCellSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = StorageZone
+        fields = ("id", "code", "name", "cells")
+
+
+class WarehouseSerializer(serializers.ModelSerializer):
+    zones = StorageZoneSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Warehouse
+        fields = ("id", "code", "name", "zones")
+
+
+class WarehouseViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Warehouse.objects.prefetch_related("zones__cells")
+    serializer_class = WarehouseSerializer
+    permission_classes = (AllowAny,)
