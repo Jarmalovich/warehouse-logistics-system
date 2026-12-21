@@ -195,3 +195,29 @@
 запросов (первый заход после сна занимает около минуты), бесплатная PostgreSQL
 живёт 30 дней с момента создания. Файловая система временная, поэтому данные
 хранятся в PostgreSQL. API работает в открытом демо-режиме без ролей.
+
+## Локальная публикация через Cloudflare Tunnel
+
+Если бесплатный хостинг требует банковскую карту, проект можно оставить локально
+на Django и PostgreSQL и открыть доступ через временный HTTPS-туннель Cloudflare.
+На компьютере должны работать PostgreSQL, сервер приложения и `cloudflared`.
+
+В отдельном окне PowerShell из каталога `backend`:
+
+```powershell
+$env:DJANGO_DEBUG = 'false'
+$env:DJANGO_ALLOWED_HOSTS = '127.0.0.1,localhost,.trycloudflare.com'
+$env:CSRF_TRUSTED_ORIGINS = 'https://*.trycloudflare.com'
+..\.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:8001 --threads=4 weartrack.wsgi:application
+```
+
+Во втором окне (после установки [cloudflared](https://github.com/cloudflare/cloudflared)):
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8001
+```
+
+В выводе `cloudflared` появится ссылка вида `https://xxx.trycloudflare.com`.
+Она действует, пока включены компьютер, Waitress и туннель; после перезапуска
+быстрая ссылка меняется. Статические файлы админки перед первым запуском собирает
+`manage.py collectstatic --noinput`. API в этом режиме остаётся открытым на запись.

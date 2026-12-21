@@ -186,7 +186,7 @@ backend/
 - Node.js для backend не нужен.
 - Python-зависимости закреплены в `requirements.txt`: Django 5.2.15,
   Django REST Framework 3.18.3, psycopg 3.3.10, python-dotenv 1.2.4,
-  gunicorn 27.0.1, whitenoise 6.12.0, dj-database-url 3.1.2.
+  gunicorn 27.0.1, whitenoise 6.12.0, dj-database-url 3.1.2, waitress 3.0.2.
 
 ## Настройка окружения
 
