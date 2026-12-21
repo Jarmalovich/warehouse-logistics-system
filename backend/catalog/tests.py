@@ -1,5 +1,8 @@
+import os
 from io import StringIO
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
@@ -125,4 +128,28 @@ class SeedDemoCommandTests(TestCase):
         self.assertEqual(
             Product.objects.get(sku="COF-ARABICA").barcodes.count(),
             2,
+        )
+
+
+class EnsureAdminCommandTests(TestCase):
+    @patch.dict(
+        os.environ,
+        {
+            "DJANGO_SUPERUSER_USERNAME": "deploy_admin",
+            "DJANGO_SUPERUSER_EMAIL": "deploy_admin@example.com",
+            "DJANGO_SUPERUSER_PASSWORD": "Deploy-Pass-12345",
+        },
+    )
+    def test_ensure_admin_creates_superuser_once(self):
+        call_command("ensure_admin", stdout=StringIO())
+        call_command("ensure_admin", stdout=StringIO())
+
+        user = get_user_model().objects.get(username="deploy_admin")
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertEqual(user.email, "deploy_admin@example.com")
+        self.assertTrue(user.check_password("Deploy-Pass-12345"))
+        self.assertEqual(
+            get_user_model().objects.filter(username="deploy_admin").count(),
+            1,
         )

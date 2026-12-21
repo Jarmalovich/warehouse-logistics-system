@@ -1,4 +1,7 @@
 Django==5.2.15
 djangorestframework==3.18.3
+dj-database-url==3.1.2
+gunicorn==27.0.1
 psycopg[binary]==3.3.10
 python-dotenv==1.2.4
+whitenoise==6.12.0
