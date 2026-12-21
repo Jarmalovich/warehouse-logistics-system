@@ -1,3 +1,37 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>СкладУчёт</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
-<body><div class="shell"><aside><a class="brand" href="#home"><b>■</b> СКЛАДУЧЁТ<small>WMS / V3.0</small></a><nav id="nav" aria-label="Разделы"></nav><div class="shift"><small>● СМЕНА 2 · ИДЁТ</small><strong>08:00 — 20:00</strong><progress value="60" max="100"></progress><p><i>ИИ</i> Иванов И. П.<small>КЛАДОВЩИК</small></p></div></aside><div><header><span id="crumb"></span><button class="top-search" data-action="search">⌕　Найти товар, артикул, штрих-код, ячейку, документ <kbd>/</kbd></button><button class="orange" data-action="scan">▧ СКАН</button><button data-action="alerts" aria-label="Уведомления">♧ 3</button><time>14:32</time></header><main id="view"></main></div></div><dialog id="dialog"></dialog><div id="status" role="status" aria-live="polite"></div></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WareTrack — складской учёт</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <a class="brand" href="#home"><b>■</b> WareTrack<small>WMS / 1.0</small></a>
+      <nav id="nav" aria-label="Разделы"></nav>
+      <div class="shift">
+        <small>● ДЕМО-РЕЖИМ</small>
+        <strong>LogiStack</strong>
+        <progress value="100" max="100"></progress>
+        <p><i>WT</i> Учебный проект<small>УПРАВЛЕНИЕ СКЛАДОМ</small></p>
+      </div>
+    </aside>
+    <div>
+      <header>
+        <span id="crumb"></span>
+        <button class="top-search" data-action="search">⌕　Найти товар, артикул, штрих-код, ячейку, документ <kbd>/</kbd></button>
+        <button class="orange" data-action="scan">▧ СКАН</button>
+        <button data-action="alerts" aria-label="Черновики документов">♧ <span id="draft-count">0</span></button>
+        <time>14:32</time>
+      </header>
+      <main id="view"></main>
+    </div>
+  </div>
+  <dialog id="dialog"></dialog>
+  <div id="status" role="status" aria-live="polite"></div>
+</body>
+</html>

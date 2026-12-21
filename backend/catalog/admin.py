@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Barcode, Product, Unit
+from .models import Barcode, Counterparty, Product, Unit
 
 
 @admin.register(Unit)
@@ -32,3 +32,10 @@ class BarcodeAdmin(admin.ModelAdmin):
     list_select_related = ("product",)
     search_fields = ("code", "product__name", "product__sku")
     autocomplete_fields = ("product",)
+
+
+@admin.register(Counterparty)
+class CounterpartyAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "kind")
+    list_filter = ("kind",)
+    search_fields = ("code", "name")

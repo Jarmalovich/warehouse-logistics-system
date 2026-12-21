@@ -1,6 +1,6 @@
 from rest_framework.test import APITestCase
 
-from .models import Barcode, Product, Unit
+from .models import Barcode, Counterparty, Product, Unit
 
 
 class CatalogAPITests(APITestCase):
@@ -26,6 +26,11 @@ class CatalogAPITests(APITestCase):
             name="Коробка картонная",
             sku="BOX-001",
             unit=cls.pcs,
+        )
+        cls.supplier = Counterparty.objects.create(
+            code="SUP-001",
+            name="ООО «Поставщик»",
+            kind=Counterparty.Kind.SUPPLIER,
         )
 
     def test_units_list_returns_reference_data(self):
@@ -58,6 +63,23 @@ class CatalogAPITests(APITestCase):
         self.assertEqual(delete_response.status_code, 405)
         self.assertFalse(Unit.objects.filter(code="т").exists())
         self.assertTrue(Unit.objects.filter(pk=self.kg.pk).exists())
+
+    def test_counterparties_list_returns_kind_display(self):
+        response = self.client.get("/api/v1/counterparties/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            [
+                {
+                    "id": self.supplier.pk,
+                    "code": "SUP-001",
+                    "name": "ООО «Поставщик»",
+                    "kind": "supplier",
+                    "kind_display": "Поставщик",
+                }
+            ],
+        )
 
     def test_products_list_returns_unit_and_barcodes(self):
         response = self.client.get("/api/v1/products/")

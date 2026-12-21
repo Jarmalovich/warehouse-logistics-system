@@ -56,3 +56,29 @@ class Barcode(models.Model):
 
     def __str__(self) -> str:
         return self.code
+
+
+class Counterparty(models.Model):
+    """Контрагент: поставщик, получатель или и то и другое."""
+
+    class Kind(models.TextChoices):
+        SUPPLIER = "supplier", "Поставщик"
+        CUSTOMER = "customer", "Получатель"
+        BOTH = "both", "Поставщик и получатель"
+
+    code = models.CharField("Код", max_length=32, unique=True)
+    name = models.CharField("Наименование", max_length=255)
+    kind = models.CharField(
+        "Тип",
+        max_length=16,
+        choices=Kind.choices,
+        default=Kind.SUPPLIER,
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Контрагент"
+        verbose_name_plural = "Контрагенты"
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.code})"

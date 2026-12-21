@@ -4,6 +4,18 @@ from rest_framework.permissions import AllowAny
 from .models import StorageCell, StorageZone, Warehouse
 
 
+class WarehouseBriefSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Warehouse
+        fields = ("id", "code", "name")
+
+
+class StorageZoneBriefSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StorageZone
+        fields = ("id", "code", "name")
+
+
 class StorageCellSerializer(serializers.ModelSerializer):
     class Meta:
         model = StorageCell
@@ -24,6 +36,15 @@ class WarehouseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Warehouse
         fields = ("id", "code", "name", "zones")
+
+
+class StorageCellLocationSerializer(serializers.ModelSerializer):
+    zone = StorageZoneBriefSerializer(read_only=True)
+    warehouse = WarehouseBriefSerializer(source="zone.warehouse", read_only=True)
+
+    class Meta:
+        model = StorageCell
+        fields = ("id", "code", "zone", "warehouse")
 
 
 class WarehouseViewSet(viewsets.ReadOnlyModelViewSet):

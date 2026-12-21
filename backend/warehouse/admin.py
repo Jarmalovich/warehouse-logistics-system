@@ -33,6 +33,12 @@ class StorageZoneAdmin(admin.ModelAdmin):
     autocomplete_fields = ("warehouse",)
     inlines = (StorageCellInline,)
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly = super().get_readonly_fields(request, obj)
+        if obj is not None:
+            return (*readonly, "warehouse")
+        return readonly
+
 
 @admin.register(StorageCell)
 class StorageCellAdmin(admin.ModelAdmin):
@@ -46,6 +52,12 @@ class StorageCellAdmin(admin.ModelAdmin):
         "zone__warehouse__code",
         "zone__warehouse__name",
     )
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = super().get_readonly_fields(request, obj)
+        if obj is not None:
+            return (*readonly, "zone")
+        return readonly
 
     @admin.display(description="Склад", ordering="zone__warehouse__code")
     def warehouse(self, obj):

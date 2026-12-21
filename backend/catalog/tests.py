@@ -5,9 +5,10 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
+from stock.models import StockBalance, StockDocument, StockMovement
 from warehouse.models import StorageCell, StorageZone, Warehouse
 
-from .models import Barcode, Product, Unit
+from .models import Barcode, Counterparty, Product, Unit
 
 
 class CatalogModelTests(TestCase):
@@ -81,9 +82,29 @@ class SeedDemoCommandTests(TestCase):
             StorageCell.objects.count(),
             Product.objects.count(),
             Barcode.objects.count(),
+            Counterparty.objects.count(),
+            StockDocument.objects.count(),
+            StockBalance.objects.count(),
+            StockMovement.objects.count(),
         )
-        self.assertEqual(first_counts, (3, 2, 3, 8, 5, 6))
+        self.assertEqual(first_counts, (3, 2, 3, 8, 5, 6, 5, 6, 8, 13))
         self.assertIn("Демо-данные готовы", out.getvalue())
+        self.assertEqual(
+            StockDocument.objects.filter(status=StockDocument.Status.POSTED).count(),
+            5,
+        )
+        self.assertEqual(
+            StockDocument.objects.get(number="ОТГР-000006").status,
+            StockDocument.Status.DRAFT,
+        )
+        self.assertEqual(
+            StockBalance.objects.get(
+                product__sku="COF-ARABICA",
+                cell__zone__warehouse__code="WH-01",
+                cell__code="A-01-01",
+            ).quantity,
+            12,
+        )
 
         out = StringIO()
         call_command("seed_demo", stdout=out)
@@ -95,6 +116,10 @@ class SeedDemoCommandTests(TestCase):
             StorageCell.objects.count(),
             Product.objects.count(),
             Barcode.objects.count(),
+            Counterparty.objects.count(),
+            StockDocument.objects.count(),
+            StockBalance.objects.count(),
+            StockMovement.objects.count(),
         )
         self.assertEqual(second_counts, first_counts)
         self.assertEqual(
