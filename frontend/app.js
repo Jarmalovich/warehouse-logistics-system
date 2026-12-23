@@ -66,6 +66,9 @@ const FIELD_NAMES = {
 };
 
 const state = {
+  user: null,
+  authChecked: false,
+  authError: null,
   units: [],
   products: [],
   counterparties: [],
@@ -88,6 +91,24 @@ const ui = {
 
 for (const type of Object.keys(OPERATIONS)) {
   ui.builders[type] = { lines: [], counterpartyId: '' };
+}
+
+const DOCUMENT_WRITE_ACTIONS = new Set([
+  'new-doc',
+  'save-document',
+  'post-new-document',
+  'post-document',
+  'unpost-document',
+  'delete-document',
+]);
+const ADMIN_ACTIONS = new Set(['admin-product-add', 'admin-cell-add', 'open-admin']);
+
+function canManageDocuments() {
+  return Boolean(state.user?.permissions?.manage_documents);
+}
+
+function canManageReferences() {
+  return Boolean(state.user?.permissions?.manage_references);
 }
 
 const view = document.querySelector('#view');
@@ -219,7 +240,9 @@ async function api(path, { method = 'GET', data } = {}) {
     }
   }
   if (!response.ok) {
-    throw new Error(explainError(payload, response.status));
+    const error = new Error(explainError(payload, response.status));
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }
@@ -253,6 +276,7 @@ function rebuildIndexes() {
 }
 
 async function reload({ showLoading = false } = {}) {
+  if (!state.user) return false;
   if (showLoading) {
     state.loading = true;
     state.error = null;
@@ -440,6 +464,9 @@ function homePage() {
       )}<h2>${operation.title}</h2><p>${operation.description}</p><small>СОЗДАТЬ ДОКУМЕНТ →</small></a>`,
     )
     .join('');
+  const tilesBlock = canManageDocuments()
+    ? `<div class="tiles">${tiles}</div>`
+    : '<div class="panel inline"><strong>Режим просмотра.</strong> Создание и проведение документов доступно администратору и кладовщику.</div>';
 
   return (
     intro(
@@ -459,7 +486,7 @@ function homePage() {
       true,
     )}</div>` +
     quickHtml +
-    `<div class="tiles">${tiles}</div>` +
+    tilesBlock +
     `<div class="columns">${panel(
       'ПОСЛЕДНИЕ ДОКУМЕНТЫ',
       recent.length ? docsTable(recent) : '<div class="empty">Документов пока нет.</div>',
@@ -478,6 +505,7 @@ function catalogRows() {
       product.sku,
       product.description,
       ...product.barcodes.map((barcode) => barcode.code),
+      ...(product.attributes || []).map((attribute) => `${attribute.name} ${attribute.value}`),
       ...state.balances
         .filter((balance) => balance.product.id === product.id && Number(balance.quantity) > 0)
         .map((balance) => balance.cell.code),
@@ -507,6 +535,9 @@ function catalogRows() {
 }
 
 function catalogPage() {
+  const addProductAction = canManageReferences()
+    ? button('ДОБАВИТЬ ТОВАР В АДМИНКЕ', 'admin-product-add', true)
+    : '';
   const unitTabs = [['all', 'Все'], ...state.units.map((unit) => [unit.code, `${unit.code} — ${unit.name}`])];
   const tags = unitTabs
     .map(
@@ -520,8 +551,7 @@ function catalogPage() {
     intro(
       'Номенклатура',
       'Каталог товаров, штрихкодов, адресов и остатков',
-      button('⇩ ВЫГРУЗИТЬ CSV', 'export') +
-        button('ДОБАВИТЬ ТОВАР В АДМИНКЕ', 'admin-product-add', true),
+      button('⇩ ВЫГРУЗИТЬ CSV', 'export') + addProductAction,
     ) +
     `<div class="inline panel"><input id="catalog-filter" type="search" aria-label="Фильтр номенклатуры" placeholder="Название, артикул, штрих-код или ячейка" value="${esc(
       ui.catalogQuery,
@@ -542,6 +572,13 @@ function productPage(id) {
   const barcodes = product.barcodes.length
     ? product.barcodes.map((barcode) => `<span class="code">${esc(barcode.code)}</span>`).join(' ')
     : '—';
+  const attributes = product.attributes || [];
+  const attributesTable = attributes.length
+    ? table(
+        ['ХАРАКТЕРИСТИКА', 'ЗНАЧЕНИЕ'],
+        attributes.map((attribute) => [esc(attribute.name), esc(attribute.value)]),
+      )
+    : '<div class="empty">Дополнительные характеристики не указаны.</div>';
   const meta = `
     <div class="doc"><strong>${esc(product.name)}</strong><p>${barcodes}</p></div>
     <div class="doc-meta">
@@ -565,6 +602,7 @@ function productPage(id) {
     intro('Карточка товара', esc(product.name), '<a href="#catalog">← К НОМЕНКЛАТУРЕ</a>') +
     panel(esc(product.sku), meta) +
     (product.description ? `<div class="inline panel">${esc(product.description)}</div>` : '') +
+    panel('ХАРАКТЕРИСТИКИ', attributesTable) +
     panel('ОСТАТКИ ПО ЯЧЕЙКАМ', stockTable) +
     panel('ИСТОРИЯ ДВИЖЕНИЯ', movementsTable(moves))
   );
@@ -592,6 +630,9 @@ function documentRows() {
 }
 
 function documentsPage() {
+  const createAction = canManageDocuments()
+    ? button('СОЗДАТЬ ДОКУМЕНТ ＋', 'new-doc', true)
+    : '';
   const typeTabs = [['all', 'Все'], ...Object.entries(OPERATIONS).map(([type, op]) => [type, op.title])];
   const tags = typeTabs
     .map(
@@ -605,7 +646,7 @@ function documentsPage() {
     intro(
       'Документы',
       'Журнал складских операций: приход, расход, перемещение и инвентаризация',
-      button('СОЗДАТЬ ДОКУМЕНТ ＋', 'new-doc', true),
+      createAction,
     ) +
     `<div class="tags">${tags}</div>` +
     `<div class="inline panel"><input id="docs-filter" type="search" aria-label="Найти документ" placeholder="Номер, склад, контрагент или комментарий" value="${esc(
@@ -648,11 +689,16 @@ function documentPage(id) {
   const document = state.documents.find((item) => item.id === Number(id));
   if (!document) return notFoundPage('Документ не найден.');
   const actions = [`<a href="#documents">← ВСЕ ДОКУМЕНТЫ</a>`, button('♧ ПЕЧАТЬ', 'print')];
-  if (document.status === 'draft') {
-    actions.push(button('ПРОВЕСТИ →', 'post-document', true, `data-id="${document.id}"`));
-    actions.push(button('УДАЛИТЬ ЧЕРНОВИК', 'delete-document', false, `data-id="${document.id}"`));
-  } else {
-    actions.push(button('ОТМЕНИТЬ ПРОВЕДЕНИЕ', 'unpost-document', false, `data-id="${document.id}"`));
+  if (document.doc_type === 'inventory' && document.status === 'posted') {
+    actions.push(button('АКТ РАСХОЖДЕНИЙ', 'print-discrepancies', true, `data-id="${document.id}"`));
+  }
+  if (canManageDocuments()) {
+    if (document.status === 'draft') {
+      actions.push(button('ПРОВЕСТИ →', 'post-document', true, `data-id="${document.id}"`));
+      actions.push(button('УДАЛИТЬ ЧЕРНОВИК', 'delete-document', false, `data-id="${document.id}"`));
+    } else {
+      actions.push(button('ОТМЕНИТЬ ПРОВЕДЕНИЕ', 'unpost-document', false, `data-id="${document.id}"`));
+    }
   }
   const metaItems = [
     ['СКЛАД', `${document.warehouse.code} — ${document.warehouse.name}`],
@@ -836,16 +882,20 @@ function warehousePage() {
     })
     .join('');
 
+  const addCellAction = canManageReferences()
+    ? button('ДОБАВИТЬ ЯЧЕЙКУ В АДМИНКЕ', 'admin-cell-add', true)
+    : '';
   return (
     intro(
       'Склады и ячейки',
       `Адресная карта: ${state.warehouses.length} склада, ${cellsById.size} ячеек`,
-      button('ДОБАВИТЬ ЯЧЕЙКУ В АДМИНКЕ', 'admin-cell-add', true),
+      addCellAction,
     ) + (blocks || '<div class="empty">Склады не найдены.</div>')
   );
 }
 
 function referencePage() {
+  const adminAction = canManageReferences() ? button('ОТКРЫТЬ АДМИНКУ', 'open-admin') : '';
   const units = state.units.map((unit) => [esc(unit.code), esc(unit.name)]);
   const counterparties = state.counterparties.map((item) => [
     esc(item.code),
@@ -856,7 +906,7 @@ function referencePage() {
     intro(
       'Справочники',
       'Основные данные складского учёта',
-      button('ОТКРЫТЬ АДМИНКУ', 'open-admin'),
+      adminAction,
     ) +
     panel('ЕДИНИЦЫ ИЗМЕРЕНИЯ', table(['КОД', 'НАИМЕНОВАНИЕ'], units), `<span>${units.length} ПОЗ.</span>`) +
     panel(
@@ -882,18 +932,62 @@ function renderNav(active) {
       operation ? dot(operation.color) : '<span></span>'
     }</a>`;
   };
+  const workPages = canManageDocuments()
+    ? ['home', 'receive', 'ship', 'move', 'count']
+    : ['home'];
+  const accountingPages = ['documents', 'catalog', 'warehouse', 'reference'];
   document.querySelector('#nav').innerHTML =
     '<small>— РАБОТА</small>' +
-    ['home', 'receive', 'ship', 'move', 'count'].map((name, index) => link(name, index + 1)).join('') +
+    workPages.map((name, index) => link(name, index + 1)).join('') +
     '<small>— УЧЁТ</small>' +
-    ['documents', 'catalog', 'warehouse', 'reference']
-      .map((name, index) => link(name, index + 6))
+    accountingPages
+      .map((name, index) => link(name, workPages.length + index + 1))
       .join('');
+}
+
+function renderUserPanel() {
+  const box = document.querySelector('.shift');
+  if (!box) return;
+  if (!state.user) {
+    box.innerHTML =
+      '<small>● ДОСТУП ОГРАНИЧЕН</small><strong>WareTrack</strong><p>Войдите в систему, чтобы продолжить.</p>';
+    return;
+  }
+  const role = esc((state.user.role_display || 'Роль не назначена').toUpperCase());
+  const name = esc(state.user.full_name || state.user.username || '');
+  const username = esc(state.user.username || '');
+  box.innerHTML = `<small>● ${role}</small><strong>${name}</strong><p>@${username}<br><small>УЧЕБНЫЙ ПРОЕКТ · LOGISTACK</small></p><button type="button" class="logout" data-action="logout">ВЫЙТИ</button>`;
+}
+
+function loginPage() {
+  const error = state.authError
+    ? `<div class="alert" role="alert">${esc(state.authError)}</div>`
+    : '';
+  return `<div class="login-shell"><div class="panel login-card">
+    <div class="label"><b>[AUTH]</b>　WARETRACK / ВХОД</div>
+    <h1>Вход в систему</h1>
+    <p class="muted">Введите логин и пароль учётной записи WareTrack.</p>
+    ${error}
+    <form id="login-form" class="login-form">
+      <label>ЛОГИН<input name="username" autocomplete="username" required autofocus></label>
+      <label>ПАРОЛЬ<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="orange">ВОЙТИ →</button>
+    </form>
+    <p class="login-help">Роли: администратор — полный доступ; кладовщик — документы и остатки; менеджер — только просмотр.</p>
+  </div></div>`;
+}
+
+function accessDeniedPage(message) {
+  return `<div class="error-view"><h2>Доступ ограничен</h2><p>${esc(
+    message,
+  )}</p><p><a href="#home">← На главную</a></p></div>`;
 }
 
 function render() {
   const route = currentRoute();
   currentPage = route.name;
+  document.body.classList.toggle('is-anonymous', !state.user);
+  renderUserPanel();
   const timeNode = document.querySelector('header time');
   if (timeNode) {
     timeNode.textContent = new Date().toLocaleTimeString('ru-RU', {
@@ -901,9 +995,40 @@ function render() {
       minute: '2-digit',
     });
   }
-  const drafts = state.documents.filter((document) => document.status === 'draft').length;
   const draftCount = document.querySelector('#draft-count');
-  if (draftCount) draftCount.textContent = String(drafts);
+  if (draftCount) {
+    draftCount.textContent = state.user
+      ? String(state.documents.filter((document) => document.status === 'draft').length)
+      : '0';
+  }
+
+  if (!state.authChecked) {
+    document.querySelector('#nav').innerHTML = '';
+    document.querySelector('#crumb').textContent = 'ПРОВЕРКА ДОСТУПА';
+    view.innerHTML = '<div class="panel inline"><p>Проверка доступа…</p></div>';
+    return;
+  }
+
+  if (!state.user) {
+    if (dialog.open) dialog.close();
+    document.querySelector('#nav').innerHTML = '';
+    document.querySelector('#crumb').textContent = 'ВХОД В WARETRACK';
+    view.innerHTML = loginPage();
+    return;
+  }
+
+  if (!state.user.role) {
+    document.querySelector('#nav').innerHTML = '';
+    document.querySelector('#crumb').textContent = 'НЕТ РОЛИ';
+    view.innerHTML = `<div class="error-view"><h2>Роль не назначена</h2><p>Учётной записи <strong>${esc(
+      state.user.username,
+    )}</strong> не назначена роль. Обратитесь к администратору.</p>${button(
+      'ВЫЙТИ',
+      'logout',
+      true,
+    )}</div>`;
+    return;
+  }
 
   if (!state.loaded && state.loading) {
     document.querySelector('#nav').innerHTML = '';
@@ -928,7 +1053,11 @@ function render() {
   document.querySelector('#crumb').textContent = `СКЛАД / ОСНОВНОЙ / ${PAGES[route.name].toUpperCase()}`;
 
   let content;
-  if (ROUTE_TO_TYPE[route.name]) content = operationPage(ROUTE_TO_TYPE[route.name]);
+  if (ROUTE_TO_TYPE[route.name]) {
+    content = canManageDocuments()
+      ? operationPage(ROUTE_TO_TYPE[route.name])
+      : accessDeniedPage('Создание и проведение документов доступно администратору и кладовщику.');
+  }
   else if (route.name === 'catalog') content = catalogPage();
   else if (route.name === 'warehouse') content = warehousePage();
   else if (route.name === 'documents') content = documentsPage();
@@ -981,6 +1110,10 @@ function modal(title, body) {
 }
 
 function openNewDocumentModal() {
+  if (!canManageDocuments()) {
+    announce('Создание документов доступно администратору и кладовщику.', true);
+    return;
+  }
   const links = Object.entries(OPERATIONS)
     .map(
       ([type, operation]) =>
@@ -1048,10 +1181,11 @@ function openSearch(initial = '', scan = false) {
     const found = [];
     for (const product of state.products) {
       const haystack = [
-        product.name,
-        product.sku,
-        ...product.barcodes.map((barcode) => barcode.code),
-      ]
+      product.name,
+      product.sku,
+      ...product.barcodes.map((barcode) => barcode.code),
+      ...(product.attributes || []).map((attribute) => `${attribute.name} ${attribute.value}`),
+    ]
         .join(' ')
         .toLowerCase();
       if (haystack.includes(query)) {
@@ -1353,10 +1487,197 @@ async function deleteExistingDocument(documentId) {
   );
 }
 
+function printDiscrepancyAct(documentId) {
+  const docItem = state.documents.find((item) => item.id === Number(documentId));
+  if (!docItem || docItem.doc_type !== 'inventory' || docItem.status !== 'posted') {
+    announce('Акт расхождений доступен только для проведённой инвентаризации.', true);
+    return;
+  }
+
+  const lines = docItem.lines.filter(
+    (line) => line.discrepancy !== null && Number(line.discrepancy) !== 0,
+  );
+  const shortages = lines.filter((line) => Number(line.discrepancy) < 0).length;
+  const surpluses = lines.filter((line) => Number(line.discrepancy) > 0).length;
+  const rows = lines
+    .map((line, index) => {
+      const difference = Number(line.discrepancy);
+      const unit = esc(line.product.unit.code);
+      return `<tr>
+        <td class="num">${index + 1}</td>
+        <td><strong>${esc(line.product.name)}</strong><br><span class="small">${esc(line.product.sku)}</span></td>
+        <td>${cellLabel(line.cell)}</td>
+        <td class="num">${line.expected_quantity === null ? '—' : fmtQty(line.expected_quantity)} ${unit}</td>
+        <td class="num">${fmtQty(line.quantity)} ${unit}</td>
+        <td class="num ${difference < 0 ? 'shortage' : 'surplus'}">${fmtSigned(difference)} ${unit}</td>
+      </tr>`;
+    })
+    .join('');
+  const tableHtml = lines.length
+    ? `<table>
+        <thead><tr>
+          <th>№</th><th>Товар</th><th>Ячейка</th><th>Учётный остаток</th><th>Фактически</th><th>Расхождение</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`
+    : '<p class="empty-note">Расхождений по данным инвентаризации не выявлено.</p>';
+  const generatedAt = new Date().toLocaleString('ru-RU');
+  const html = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Акт расхождений ${esc(docItem.number)}</title>
+<style>
+@page { size: A4; margin: 15mm; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9e7e1; color: #171714; font: 14px/1.45 Arial, sans-serif; }
+.toolbar { display: flex; justify-content: center; gap: 10px; padding: 12px; }
+.toolbar button { padding: 9px 16px; border: 1px solid #171714; background: #fff; cursor: pointer; font: inherit; }
+.sheet { width: 210mm; min-height: 297mm; margin: 0 auto 20px; padding: 18mm 16mm; background: #fff; }
+.label { font: 11px/1.2 Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+h1 { margin: 16px 0 4px; text-align: center; font-size: 20px; line-height: 1.35; }
+.subtitle { text-align: center; font-size: 13px; margin-bottom: 24px; }
+.meta { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 24px; margin: 18px 0; }
+.meta span { color: #555; }
+table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+th, td { border: 1px solid #444; padding: 6px 7px; vertical-align: top; text-align: left; font-size: 12px; }
+th { background: #f0efeb; font-weight: bold; }
+.num { text-align: right; white-space: nowrap; }
+.small { color: #555; font-size: 11px; }
+.shortage { color: #9b1c1c; font-weight: bold; }
+.surplus { color: #1f5f2d; font-weight: bold; }
+.summary { margin: 14px 0 24px; }
+.empty-note { padding: 18px; border: 1px solid #999; text-align: center; }
+.signatures { margin-top: 30px; }
+.signature-line { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; margin-top: 24px; }
+.signature-line span { border-top: 1px solid #222; padding-top: 3px; font-size: 11px; color: #555; }
+.footer { margin-top: 34px; border-top: 1px solid #bbb; padding-top: 6px; color: #666; font-size: 10px; }
+@media print {
+  body { background: #fff; }
+  .toolbar { display: none; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 0; }
+}
+</style></head>
+<body>
+<div class="toolbar"><button onclick="window.print()">ПЕЧАТЬ</button><button onclick="window.close()">ЗАКРЫТЬ</button></div>
+<main class="sheet">
+  <div class="label">WareTrack · складской учёт · LogiStack</div>
+  <h1>АКТ РАСХОЖДЕНИЙ<br>ПО РЕЗУЛЬТАТАМ ИНВЕНТАРИЗАЦИИ</h1>
+  <div class="subtitle">№ ${esc(docItem.number)} от ${fmtDate(docItem.document_date)}</div>
+  <div class="meta">
+    <div><span>Склад:</span> ${esc(docItem.warehouse.code)} — ${esc(docItem.warehouse.name)}</div>
+    <div><span>Проведена:</span> ${fmtDate(docItem.posted_at)}</div>
+    <div><span>Строк с расхождениями:</span> ${lines.length}</div>
+    <div><span>Недостач / излишков:</span> ${shortages} / ${surpluses}</div>
+  </div>
+  ${tableHtml}
+  <p class="summary">По результатам инвентаризации выявлено расхождений: <strong>${lines.length}</strong>, в том числе недостач: <strong>${shortages}</strong>, излишков: <strong>${surpluses}</strong>.</p>
+  <div class="signatures">
+    <div><strong>Подписи членов инвентаризационной комиссии</strong></div>
+    <div class="signature-line"><span>Председатель комиссии</span><span>Подпись</span><span>Расшифровка</span></div>
+    <div class="signature-line"><span>Член комиссии</span><span>Подпись</span><span>Расшифровка</span></div>
+    <div class="signature-line"><span>Материально ответственное лицо</span><span>Подпись</span><span>Расшифровка</span></div>
+    <div class="signature-line"><span>Дата составления акта</span><span></span><span></span></div>
+  </div>
+  <div class="footer">Сформировано в WareTrack: ${esc(generatedAt)}</div>
+</main>
+</body></html>`;
+
+  const popup = window.open('', '_blank', 'width=1100,height=850');
+  if (!popup) {
+    announce('Браузер заблокировал окно печати. Разрешите всплывающие окна для WareTrack.', true);
+    return;
+  }
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+  popup.focus();
+  setTimeout(() => {
+    try {
+      popup.print();
+    } catch {
+      /* Пользователь может нажать кнопку «ПЕЧАТЬ» в самом акте. */
+    }
+  }, 400);
+}
+
+function resetWorkspace() {
+  Object.assign(state, {
+    units: [],
+    products: [],
+    counterparties: [],
+    warehouses: [],
+    documents: [],
+    balances: [],
+    movements: [],
+    loaded: false,
+    loading: false,
+    error: null,
+  });
+  ui.catalogQuery = '';
+  ui.catalogUnit = 'all';
+  ui.docsQuery = '';
+  ui.docsType = 'all';
+  for (const type of Object.keys(OPERATIONS)) {
+    ui.builders[type] = { lines: [], counterpartyId: '' };
+  }
+}
+
+async function submitLogin(form) {
+  if (busy) return;
+  const formData = new FormData(form);
+  const username = String(formData.get('username') || '').trim();
+  const password = String(formData.get('password') || '');
+  if (!username || !password) {
+    state.authError = 'Введите логин и пароль.';
+    render();
+    return;
+  }
+  busy = true;
+  state.authError = null;
+  try {
+    const user = await api('/auth/login/', { method: 'POST', data: { username, password } });
+    state.user = user;
+    state.authChecked = true;
+    state.error = null;
+    await reload({ showLoading: true });
+  } catch (error) {
+    state.authError = error instanceof Error ? error.message : String(error);
+    render();
+  } finally {
+    busy = false;
+  }
+}
+
+async function logoutUser() {
+  if (busy) return;
+  busy = true;
+  try {
+    await api('/auth/logout/', { method: 'POST', data: {} });
+    state.user = null;
+    state.authChecked = true;
+    state.authError = null;
+    resetWorkspace();
+    if (dialog.open) dialog.close();
+    history.replaceState(null, '', window.location.pathname);
+    render();
+  } catch (error) {
+    announce(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    busy = false;
+  }
+}
+
 async function handleClick(event) {
   const target = event.target.closest('button, a');
   if (!target) return;
   const action = target.dataset.action;
+
+  if (ADMIN_ACTIONS.has(action) && !canManageReferences()) {
+    announce('Управление справочниками доступно только администратору.', true);
+    return;
+  }
+  if (DOCUMENT_WRITE_ACTIONS.has(action) && !canManageDocuments()) {
+    announce('Работа с документами доступна администратору и кладовщику.', true);
+    return;
+  }
 
   if (target.dataset.lookup !== undefined) {
     openSearch(target.dataset.lookup);
@@ -1407,6 +1728,12 @@ async function handleClick(event) {
       break;
     case 'print':
       window.print();
+      break;
+    case 'print-discrepancies':
+      printDiscrepancyAct(Number(target.dataset.id));
+      break;
+    case 'logout':
+      await logoutUser();
       break;
     case 'new-doc':
       openNewDocumentModal();
@@ -1464,6 +1791,14 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('submit', (event) => {
+  if (event.target.id === 'login-form') {
+    event.preventDefault();
+    submitLogin(event.target).catch((error) => {
+      state.authError = error instanceof Error ? error.message : String(error);
+      render();
+    });
+    return;
+  }
   if (event.target.id === 'line-form') {
     event.preventDefault();
     addBuilderLine(event.target);
@@ -1517,4 +1852,36 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
-reload({ showLoading: true });
+async function boot() {
+  state.authChecked = false;
+  state.authError = null;
+  state.loading = true;
+  render();
+  try {
+    const me = await api('/auth/me/');
+    state.authChecked = true;
+    if (!me.authenticated) {
+      state.user = null;
+      state.loading = false;
+      render();
+      return;
+    }
+    state.user = me;
+    if (!me.role) {
+      state.loading = false;
+      render();
+      return;
+    }
+    await reload({ showLoading: true });
+  } catch (error) {
+    state.authChecked = true;
+    state.user = null;
+    state.loading = false;
+    state.authError = `Не удалось проверить вход: ${
+      error instanceof Error ? error.message : String(error)
+    }`;
+    render();
+  }
+}
+
+boot();

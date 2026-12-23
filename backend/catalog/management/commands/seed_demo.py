@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from catalog.models import Barcode, Counterparty, Product, Unit
+from catalog.models import Barcode, Counterparty, Product, ProductAttribute, Unit
 from stock.models import StockBalance, StockDocument, StockDocumentLine, StockMovement
 from stock.services import post_document
 from warehouse.models import StorageCell, StorageZone, Warehouse
@@ -56,6 +56,7 @@ PRODUCTS = [
         "unit": "кг",
         "description": "Обжаренные кофейные зёрна, продажа на развес.",
         "barcodes": ["4600000000015", "4600000000046"],
+        "attributes": [("Сорт", "Арабика"), ("Обжарка", "Средняя")],
     },
     {
         "sku": "SUGAR-WHITE",
@@ -63,6 +64,7 @@ PRODUCTS = [
         "unit": "кг",
         "description": "Белый сахар-песок, продажа на развес.",
         "barcodes": ["4600000000022"],
+        "attributes": [("Вид", "Сахар-песок")],
     },
     {
         "sku": "BOX-403020",
@@ -70,6 +72,7 @@ PRODUCTS = [
         "unit": "шт",
         "description": "Четырёхклапанная гофрокоробка.",
         "barcodes": ["4600000000039"],
+        "attributes": [("Материал", "Гофрокартон"), ("Толщина", "3 мм")],
     },
     {
         "sku": "FILM-500-300",
@@ -77,6 +80,7 @@ PRODUCTS = [
         "unit": "шт",
         "description": "Палетная растягивающаяся плёнка.",
         "barcodes": ["4600000000053"],
+        "attributes": [("Ширина", "500 мм")],
     },
     {
         "sku": "OIL-SUN-1L",
@@ -84,6 +88,7 @@ PRODUCTS = [
         "unit": "л",
         "description": "Рафинированное подсолнечное масло.",
         "barcodes": ["4600000000060"],
+        "attributes": [("Тип", "Рафинированное")],
     },
 ]
 
@@ -145,6 +150,12 @@ class Command(BaseCommand):
                 Barcode.objects.update_or_create(
                     code=barcode_code,
                     defaults={"product": product},
+                )
+            for attribute_name, attribute_value in product_data.get("attributes", []):
+                ProductAttribute.objects.update_or_create(
+                    product=product,
+                    name=attribute_name,
+                    defaults={"value": attribute_value},
                 )
 
         counterparties = {}
@@ -284,6 +295,7 @@ class Command(BaseCommand):
                 f"ячеек — {StorageCell.objects.count()}, "
                 f"позиций номенклатуры — {Product.objects.count()}, "
                 f"штрихкодов — {Barcode.objects.count()}, "
+                f"характеристик — {ProductAttribute.objects.count()}, "
                 f"контрагентов — {Counterparty.objects.count()}, "
                 f"документов — {StockDocument.objects.count()}, "
                 f"остатков — {StockBalance.objects.count()}, "

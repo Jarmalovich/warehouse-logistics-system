@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from .models import StorageCell, StorageZone, Warehouse
@@ -6,6 +7,11 @@ from .models import StorageCell, StorageZone, Warehouse
 class WarehouseAPITests(APITestCase):
     @classmethod
     def setUpTestData(cls):
+        cls.admin_user = get_user_model().objects.create_superuser(
+            username="warehouse_admin",
+            email="warehouse_admin@example.com",
+            password="test-password-123",
+        )
         cls.main = Warehouse.objects.create(code="WH-01", name="Основной склад")
         cls.reserve = Warehouse.objects.create(code="WH-02", name="Резервный склад")
         cls.zone_a = StorageZone.objects.create(
@@ -21,6 +27,9 @@ class WarehouseAPITests(APITestCase):
         cls.cell_a1 = StorageCell.objects.create(zone=cls.zone_a, code="A-01-01")
         cls.cell_a2 = StorageCell.objects.create(zone=cls.zone_a, code="A-01-02")
         cls.cell_b1 = StorageCell.objects.create(zone=cls.zone_b, code="B-01-01")
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin_user)
 
     def test_warehouses_list_returns_nested_structure(self):
         response = self.client.get("/api/v1/warehouses/")

@@ -46,6 +46,17 @@ class HealthViewTests(TestCase):
 
 
 class ApiRootTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin_user = get_user_model().objects.create_superuser(
+            username="api_admin",
+            email="api_admin@example.com",
+            password="test-password-123",
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin_user)
+
     def test_api_root_lists_available_resources(self):
         response = self.client.get("/api/v1/")
 

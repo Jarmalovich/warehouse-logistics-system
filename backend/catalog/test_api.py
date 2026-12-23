@@ -1,11 +1,17 @@
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import Barcode, Counterparty, Product, Unit
+from .models import Barcode, Counterparty, Product, ProductAttribute, Unit
 
 
 class CatalogAPITests(APITestCase):
     @classmethod
     def setUpTestData(cls):
+        cls.admin_user = get_user_model().objects.create_superuser(
+            username="catalog_admin",
+            email="catalog_admin@example.com",
+            password="test-password-123",
+        )
         cls.kg = Unit.objects.create(code="кг", name="Килограмм")
         cls.pcs = Unit.objects.create(code="шт", name="Штука")
         cls.coffee = Product.objects.create(
@@ -22,6 +28,11 @@ class CatalogAPITests(APITestCase):
             code="4600000000046",
             product=cls.coffee,
         )
+        cls.attribute = ProductAttribute.objects.create(
+            product=cls.coffee,
+            name="Сорт",
+            value="Арабика",
+        )
         cls.box = Product.objects.create(
             name="Коробка картонная",
             sku="BOX-001",
@@ -32,6 +43,9 @@ class CatalogAPITests(APITestCase):
             name="ООО «Поставщик»",
             kind=Counterparty.Kind.SUPPLIER,
         )
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin_user)
 
     def test_units_list_returns_reference_data(self):
         response = self.client.get("/api/v1/units/")
@@ -94,7 +108,7 @@ class CatalogAPITests(APITestCase):
         coffee = by_sku["COF-001"]
         self.assertEqual(
             set(coffee),
-            {"id", "name", "sku", "unit", "description", "barcodes"},
+            {"id", "name", "sku", "unit", "description", "barcodes", "attributes"},
         )
         self.assertEqual(coffee["name"], "Кофе в зёрнах")
         self.assertEqual(coffee["description"], "Арабика")
@@ -108,13 +122,18 @@ class CatalogAPITests(APITestCase):
             [barcode["code"] for barcode in coffee["barcodes"]],
             ["4600000000015", "4600000000046"],
         )
+        self.assertEqual(
+            coffee["attributes"],
+            [{"id": self.attribute.pk, "name": "Сорт", "value": "Арабика"}],
+        )
 
         box = by_sku["BOX-001"]
         self.assertEqual(
             set(box),
-            {"id", "name", "sku", "unit", "description", "barcodes"},
+            {"id", "name", "sku", "unit", "description", "barcodes", "attributes"},
         )
         self.assertEqual(box["barcodes"], [])
+        self.assertEqual(box["attributes"], [])
         self.assertEqual(box["unit"]["code"], "шт")
 
     def test_product_detail_returns_nested_data(self):

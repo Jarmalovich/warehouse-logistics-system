@@ -1,5 +1,6 @@
 from rest_framework import serializers, viewsets
-from rest_framework.permissions import AllowAny
+
+from accounts.permissions import HasWareTrackRole
 
 from .models import StorageCell, StorageZone, Warehouse
 
@@ -50,4 +51,4 @@ class StorageCellLocationSerializer(serializers.ModelSerializer):
 class WarehouseViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Warehouse.objects.prefetch_related("zones__cells")
     serializer_class = WarehouseSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)

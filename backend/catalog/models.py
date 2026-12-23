@@ -38,6 +38,33 @@ class Product(models.Model):
         return f"{self.name} ({self.sku})"
 
 
+class ProductAttribute(models.Model):
+    """Дополнительная характеристика товара (например, сорт или материал)."""
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="attributes",
+        verbose_name="Товар",
+    )
+    name = models.CharField("Характеристика", max_length=100)
+    value = models.CharField("Значение", max_length=255)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "name"],
+                name="uniq_product_attribute_name",
+            ),
+        ]
+        verbose_name = "Характеристика товара"
+        verbose_name_plural = "Характеристики товара"
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.value}"
+
+
 class Barcode(models.Model):
     """Штрихкод, привязанный к позиции номенклатуры."""
 

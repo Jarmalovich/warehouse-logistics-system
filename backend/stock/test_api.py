@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from catalog.models import Counterparty, Product, Unit
@@ -11,6 +12,11 @@ from .models import StockBalance, StockDocument, StockMovement
 class StockAPITests(APITestCase):
     @classmethod
     def setUpTestData(cls):
+        cls.admin_user = get_user_model().objects.create_superuser(
+            username="stock_admin",
+            email="stock_admin@example.com",
+            password="test-password-123",
+        )
         cls.unit = Unit.objects.create(code="шт", name="Штука")
         cls.coffee = Product.objects.create(
             name="Кофе в зёрнах",
@@ -43,6 +49,9 @@ class StockAPITests(APITestCase):
         cls.reserve_cell = StorageCell.objects.create(
             zone=cls.reserve_zone, code="C-01-01"
         )
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin_user)
 
     def receipt_payload(self, quantity="10.000", cell=None):
         return {

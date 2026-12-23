@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 python manage.py migrate --noinput
 python manage.py seed_demo
 python manage.py ensure_admin
+python manage.py seed_role_users
 
 exec gunicorn weartrack.wsgi:application \
   --bind "0.0.0.0:${PORT:-8000}" \

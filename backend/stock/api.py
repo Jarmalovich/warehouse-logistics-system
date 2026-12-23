@@ -3,9 +3,9 @@ from django.db import transaction
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError as DRFValidationError
-from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from accounts.permissions import CanManageDocuments, HasWareTrackRole
 from catalog.api import CounterpartySerializer, ProductBriefSerializer
 from catalog.models import Counterparty
 from warehouse.api import StorageCellLocationSerializer, WarehouseBriefSerializer
@@ -252,7 +252,12 @@ class StockDocumentViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
+
+    def get_permissions(self):
+        if self.action in ("create", "destroy", "post_document", "unpost_document"):
+            return [CanManageDocuments()]
+        return [permission() for permission in self.permission_classes]
 
     def get_queryset(self):
         queryset = StockDocument.objects.select_related(
@@ -338,7 +343,7 @@ class StockBalanceSerializer(serializers.ModelSerializer):
 
 class StockBalanceViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockBalanceSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
 
     def get_queryset(self):
         queryset = StockBalance.objects.select_related(
@@ -384,7 +389,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
 
 class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockMovementSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
 
     def get_queryset(self):
         queryset = StockMovement.objects.select_related(

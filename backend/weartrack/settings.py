@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "catalog.apps.CatalogConfig",
     "warehouse.apps.WarehouseConfig",
     "stock.apps.StockConfig",
+    "accounts.apps.AccountsConfig",
 ]
 
 MIDDLEWARE = [
@@ -81,6 +82,15 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "weartrack.wsgi.application"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "accounts.permissions.HasWareTrackRole",
+    ],
+}
 
 
 # Database

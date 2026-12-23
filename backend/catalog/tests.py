@@ -11,7 +11,7 @@ from django.test import TestCase
 from stock.models import StockBalance, StockDocument, StockMovement
 from warehouse.models import StorageCell, StorageZone, Warehouse
 
-from .models import Barcode, Counterparty, Product, Unit
+from .models import Barcode, Counterparty, Product, ProductAttribute, Unit
 
 
 class CatalogModelTests(TestCase):
@@ -55,6 +55,30 @@ class CatalogModelTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Barcode.objects.create(product=self.product, code="4600000000015")
+
+    def test_product_can_have_characteristics(self):
+        attribute = ProductAttribute.objects.create(
+            product=self.product, name="Сорт", value="Арабика"
+        )
+
+        self.assertEqual(str(attribute), "Сорт: Арабика")
+        self.assertEqual(self.product.attributes.count(), 1)
+
+    def test_product_characteristic_name_is_unique_per_product(self):
+        ProductAttribute.objects.create(product=self.product, name="Сорт", value="Арабика")
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ProductAttribute.objects.create(
+                    product=self.product, name="Сорт", value="Робуста"
+                )
+
+    def test_deleting_product_cascades_to_characteristics(self):
+        attribute = ProductAttribute.objects.create(
+            product=self.product, name="Сорт", value="Арабика"
+        )
+        self.product.delete()
+
+        self.assertFalse(ProductAttribute.objects.filter(pk=attribute.pk).exists())
 
     def test_deleting_product_cascades_to_barcodes_but_not_unit(self):
         barcode = Barcode.objects.create(
@@ -129,6 +153,15 @@ class SeedDemoCommandTests(TestCase):
             Product.objects.get(sku="COF-ARABICA").barcodes.count(),
             2,
         )
+        self.assertEqual(ProductAttribute.objects.count(), 7)
+        self.assertEqual(
+            list(
+                ProductAttribute.objects.filter(product__sku="COF-ARABICA")
+                .order_by("name")
+                .values_list("name", "value")
+            ),
+            [("Обжарка", "Средняя"), ("Сорт", "Арабика")],
+        )
 
 
 class EnsureAdminCommandTests(TestCase):
@@ -153,3 +186,4 @@ class EnsureAdminCommandTests(TestCase):
             get_user_model().objects.filter(username="deploy_admin").count(),
             1,
         )
+        self.assertIn("Администратор", list(user.groups.values_list("name", flat=True)))

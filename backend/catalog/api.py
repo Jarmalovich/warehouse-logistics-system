@@ -1,7 +1,8 @@
 from rest_framework import serializers, viewsets
-from rest_framework.permissions import AllowAny
 
-from .models import Barcode, Counterparty, Product, Unit
+from accounts.permissions import HasWareTrackRole
+
+from .models import Barcode, Counterparty, Product, ProductAttribute, Unit
 
 
 class UnitSerializer(serializers.ModelSerializer):
@@ -16,13 +17,28 @@ class BarcodeSerializer(serializers.ModelSerializer):
         fields = ("id", "code")
 
 
+class ProductAttributeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductAttribute
+        fields = ("id", "name", "value")
+
+
 class ProductSerializer(serializers.ModelSerializer):
     unit = UnitSerializer(read_only=True)
     barcodes = BarcodeSerializer(many=True, read_only=True)
+    attributes = ProductAttributeSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
-        fields = ("id", "name", "sku", "unit", "description", "barcodes")
+        fields = (
+            "id",
+            "name",
+            "sku",
+            "unit",
+            "description",
+            "barcodes",
+            "attributes",
+        )
 
 
 class ProductBriefSerializer(serializers.ModelSerializer):
@@ -44,16 +60,18 @@ class CounterpartySerializer(serializers.ModelSerializer):
 class UnitViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Unit.objects.all()
     serializer_class = UnitSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Product.objects.select_related("unit").prefetch_related("barcodes")
+    queryset = Product.objects.select_related("unit").prefetch_related(
+        "barcodes", "attributes"
+    )
     serializer_class = ProductSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
 
 
 class CounterpartyViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Counterparty.objects.all()
     serializer_class = CounterpartySerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (HasWareTrackRole,)
